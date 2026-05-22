@@ -169,6 +169,16 @@ def db_get_all(path):
         if data is None: return {}
     return data if isinstance(data,dict) else {}
 
+def db_delete(path):
+    if FIREBASE_OK: _fb.reference(path).delete()
+    else:
+        data=_ll(); keys=path.strip("/").split("/"); d=data
+        for k in keys[:-1]:
+            if isinstance(d,dict) and k in d: d=d[k]
+            else: return
+        if isinstance(d,dict) and keys[-1] in d:
+            del d[keys[-1]]; _ls(data)
+
 # ══════════════════════════════════════════════════════
 # CONFIG
 # ══════════════════════════════════════════════════════
@@ -515,7 +525,7 @@ def screen_admin_dash():
 
         for i,stu in enumerate(students):
             sid=stu["id"]; info=get_country_info(stu.get("country",""))
-            c1,c2,c3,c4=st.columns([1.2,2.5,2,0.6])
+            c1,c2,c3,c4,c5=st.columns([1,2.5,2,0.7,0.5])
             with c1: st.markdown(f'<div style="padding-top:8px;font-size:.8rem;color:var(--color-text-secondary)">{sid}</div>',unsafe_allow_html=True)
             with c2:
                 new_name=st.text_input("姓名",value=stu.get("name",""),key=f"sn_{sid}",
@@ -528,11 +538,24 @@ def screen_admin_dash():
                 if new_country != stu.get("country",""):
                     stu["country"]=new_country; db_set(f"students_list/{sid}/country",new_country)
             with c4:
-                # Show timezone badge
+                # Timezone badge
                 if info and info["abbr"]!="TST":
                     clr={"asia":"#E1F5EE","eu":"#E6F1FB","us":"#FAEEDA","india":"#FAEEDA"}.get(info["group"],"#F1EFE8")
                     tc={"asia":"#085041","eu":"#0C447C","us":"#633806","india":"#633806"}.get(info["group"],"#888")
                     st.markdown(f'<div style="background:{clr};color:{tc};padding:4px 6px;border-radius:4px;font-size:.72rem;text-align:center;margin-top:6px">{info["abbr"]}</div>',unsafe_allow_html=True)
+            with c5:
+                # Delete button — confirm on second click
+                ck = f"del_stu_{sid}"
+                if st.session_state.get(ck):
+                    if st.button("✓",key=f"conf_{sid}",help="確認刪除",use_container_width=True):
+                        db_delete(f"students_list/{sid}")
+                        db_delete(f"assignments/{sid}")
+                        st.session_state.pop(ck,None)
+                        st.rerun()
+                else:
+                    if st.button("🗑",key=f"del_{sid}",help="刪除此學生",use_container_width=True):
+                        st.session_state[ck]=True
+                        st.rerun()
 
         if st.button("💾 儲存名單",type="primary",use_container_width=True,key="save_stu"):
             for s in students: db_set(f"students_list/{s['id']}",s)
